@@ -146,7 +146,7 @@
 </main>
 
 <script>
-const VERSION = "Módulo manzanas m1";
+const VERSION = "Módulo manzanas m2";
 document.getElementById("ver").textContent = VERSION;
 const C_DEF = { SUPABASE_URL: "https://eyllketoasbozaedfmlb.supabase.co", SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5bGxrZXRvYXNib3phZWRmbWxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1MjgwNTIsImV4cCI6MjExMDEwNDA1Mn0.5z51iywgmKR8UsTQ6bbSM2Il6F_eUSDu8Qn0C6rXki8" };
 const C_EXT = window.MZ_CONFIG || {};
@@ -166,7 +166,7 @@ function claveValida() { return C.SUPABASE_URL && C.SUPABASE_ANON_KEY && !C.SUPA
 
 async function iniciar() {
   if (!claveValida()) { mostrarLogin("Falta la clave de Supabase en manzanas-config.js."); return; }
-  sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "inseso-encamados-panel" } }); // misma sesión que panel.html
   const { data: { session } } = await sb.auth.getSession();
   if (session) await entrar(); else mostrarLogin();
 }
