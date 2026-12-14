@@ -54,6 +54,15 @@
   .caja{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:16px 18px;margin-bottom:14px;max-width:900px}
   .caja h3{margin-top:0;color:var(--verde)}
   .ok{color:var(--verde)} .err{color:var(--rojo)}
+  .gen{display:grid;grid-template-columns:420px 1fr;gap:14px;align-items:start}
+  .gen .caja{margin-bottom:12px}
+  #mapaGen{height:calc(100vh - 300px);min-height:520px;border-radius:10px;border:1px solid var(--borde);position:sticky;top:10px}
+  #mapaGen.dibujando{cursor:crosshair}
+  .ayuda{color:var(--gris);font-size:14px}
+  .fila3{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fila3 input{width:100%;margin-top:4px}
+  .caja button{margin:3px 2px}
+  @media(max-width:1000px){.gen{grid-template-columns:1fr}}
   .oculto{display:none!important}
   @media(max-width:900px){.tarjetas{grid-template-columns:repeat(3,1fr)}}
 </style>
@@ -88,7 +97,7 @@
     <button data-tab="tMapa" class="activa">🗺️ Mapa de avance</button>
     <button data-tab="tLotes">👥 Lotes y verificadores</button>
     <button data-tab="tEstab">🏪 Establecimientos (<span id="nEstab">0</span>)</button>
-    <button data-tab="tImport">⬆️ Cargar manzanas</button>
+    <button data-tab="tImport">✏️ Generar manzanas</button>
   </nav>
 
   <div class="barra">
@@ -133,20 +142,49 @@
   </section>
 
   <section id="tImport" class="tab oculto panel">
-    <div class="caja">
-      <h3>Cargar las manzanas generadas con el script</h3>
-      <p>Seleccione el fichero <code>manzanas_casco_urbano.geojson</code> que produce <code>manzanas_casco_urbano.py</code>.
-         Si una manzana ya existe (mismo código), se actualizan su forma, lote y superficie, y se conserva su estado y sus visitas.</p>
-      <input type="file" id="fichero" accept=".geojson,.json,application/geo+json,application/json">
-      <p id="resumenImport"></p>
-      <button id="cargarImport" class="prim" disabled>Cargar en el sistema</button>
-      <p id="msgImport"></p>
+    <div class="gen">
+      <div>
+        <div class="caja" style="max-width:none">
+          <h3>1 · Dibuje el contorno de la zona</h3>
+          <p class="ayuda">Pulse «Dibujar contorno» y haga clic en el mapa para marcar cada esquina de la zona. Pulse «Cerrar contorno» al terminar.</p>
+          <button id="gDibujar">✏️ Dibujar contorno</button>
+          <button id="gCerrar" disabled>✔ Cerrar contorno</button>
+          <button id="gDeshacer" disabled>↶ Quitar último punto</button>
+          <button id="gBorrar">🗑 Borrar</button>
+          <p id="gInfoCont" class="ayuda"></p>
+        </div>
+        <div class="caja" style="max-width:none">
+          <h3>2 · Genere las manzanas</h3>
+          <div class="fila3">
+            <label>Código de zona<input id="gZona" value="ZN01" maxlength="8"></label>
+            <label>Nº de lotes (verificadores)<input id="gLotes" type="number" min="1" max="50" value="8"></label>
+          </div>
+          <p class="ayuda">Se descargan las calles de OpenStreetMap, se forman las manzanas, se numeran de norte a sur (MAL-ZN01-M001…) y se reparten en lotes de manzanas contiguas.</p>
+          <button id="gGenerar" class="prim" disabled>⚙️ Generar manzanas</button>
+          <p id="gMsg"></p>
+          <div id="gResumen"></div>
+        </div>
+        <div class="caja" style="max-width:none">
+          <h3>3 · Guarde el resultado</h3>
+          <button id="gGuardar" class="prim" disabled>💾 Guardar en el sistema</button>
+          <p id="gMsgG"></p>
+        </div>
+        <details class="caja" style="max-width:none">
+          <summary>Alternativa: cargar un GeoJSON ya generado</summary>
+          <p class="ayuda">Por ejemplo, el <code>manzanas_casco_urbano.geojson</code> del script de Python.</p>
+          <input type="file" id="fichero" accept=".geojson,.json,application/geo+json,application/json">
+          <p id="resumenImport"></p>
+          <button id="cargarImport" class="prim" disabled>Cargar en el sistema</button>
+          <p id="msgImport"></p>
+        </details>
+      </div>
+      <div id="mapaGen"></div>
     </div>
   </section>
 </main>
 
 <script>
-const VERSION = "Módulo manzanas m2";
+const VERSION = "Módulo manzanas m3";
 document.getElementById("ver").textContent = VERSION;
 const C_DEF = { SUPABASE_URL: "https://eyllketoasbozaedfmlb.supabase.co", SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5bGxrZXRvYXNib3phZWRmbWxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1MjgwNTIsImV4cCI6MjExMDEwNDA1Mn0.5z51iywgmKR8UsTQ6bbSM2Il6F_eUSDu8Qn0C6rXki8" };
 const C_EXT = window.MZ_CONFIG || {};
@@ -199,6 +237,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("activa", x === b));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("oculto", t.id !== b.dataset.tab));
   if (b.dataset.tab === "tMapa") setTimeout(() => map.invalidateSize(), 50);
+  if (b.dataset.tab === "tImport") setTimeout(iniciarGen, 50);
 });
 
 // ---------- datos ----------
@@ -444,6 +483,255 @@ $("cargarImport").onclick = async () => {
     if (error) { $("msgImport").innerHTML = '<span class="err">Error: ' + esc(error.message) + "</span>"; $("cargarImport").disabled = false; return; }
   }
   $("msgImport").innerHTML = `<span class="ok">✓ ${importadas.length} manzanas cargadas. Ahora asigne cada lote a un verificador.</span>`;
+  encuadrado = false;
+  await cargar();
+};
+
+// ==GEN==
+const MZ_GEN = (() => {
+  const VIAS = ["motorway","trunk","primary","secondary","tertiary","unclassified","residential","living_street","service","pedestrian","motorway_link","trunk_link","primary_link","secondary_link","tertiary_link"];
+  const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+  function proyector(lat0, lon0) {
+    const kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
+    return { a: (lat, lon) => [(lon - lon0) * kx, (lat - lat0) * ky], de: (x, y) => [lat0 + y / ky, lon0 + x / kx] };
+  }
+  function areaSigno(p) { let s = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) s += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return s / 2; }
+  function centroide(p) {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const f = p[j][0] * p[i][1] - p[i][0] * p[j][1]; a += f; cx += (p[j][0] + p[i][0]) * f; cy += (p[j][1] + p[i][1]) * f; }
+    return a ? [cx / (3 * a), cy / (3 * a)] : p[0];
+  }
+  function dentro(pt, poly) {
+    let d = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) d = !d;
+    }
+    return d;
+  }
+  function corte(p1, p2, p3, p4) {
+    const r = [p2[0] - p1[0], p2[1] - p1[1]], s = [p4[0] - p3[0], p4[1] - p3[1]], q = [p3[0] - p1[0], p3[1] - p1[1]];
+    const d = cross(r, s); if (Math.abs(d) < 1e-9) return null;
+    const t = cross(q, s) / d, u = cross(q, r) / d;
+    if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null;
+    return { t, u, p: [p1[0] + t * r[0], p1[1] + t * r[1]] };
+  }
+  function bbox(contorno, margen = 0.002) {
+    const la = contorno.map(c => c[0]), lo = contorno.map(c => c[1]);
+    return [Math.min(...la) - margen, Math.min(...lo) - margen, Math.max(...la) + margen, Math.max(...lo) + margen];
+  }
+  function consulta(contorno) {
+    const [s, w, n, e] = bbox(contorno);
+    return `[out:json][timeout:120];way["highway"~"^(${VIAS.join("|")})$"](${s},${w},${n},${e});(._;>;);out body qt;`;
+  }
+  function kmedias(pts, k) {
+    let semilla = 12345; const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+    const c = [pts[Math.floor(azar() * pts.length)].slice()];
+    while (c.length < k) {
+      const d = pts.map(p => Math.min(...c.map(q => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)));
+      const tot = d.reduce((a, b) => a + b, 0); let r = azar() * tot, i = 0;
+      while (i < d.length - 1 && (r -= d[i]) > 0) i++;
+      c.push(pts[i].slice());
+    }
+    let asig = new Array(pts.length).fill(0);
+    for (let it = 0; it < 60; it++) {
+      let cambio = false;
+      pts.forEach((p, i) => {
+        let mejor = 0, dm = Infinity;
+        c.forEach((q, j) => { const dd = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (dd < dm) { dm = dd; mejor = j; } });
+        if (asig[i] !== mejor) { asig[i] = mejor; cambio = true; }
+      });
+      c.forEach((q, j) => { const m = pts.filter((_, i) => asig[i] === j); if (m.length) { q[0] = m.reduce((a, p) => a + p[0], 0) / m.length; q[1] = m.reduce((a, p) => a + p[1], 0) / m.length; } });
+      if (!cambio) break;
+    }
+    // lote 1 al noroeste: ordenar grupos de norte a sur y de oeste a este
+    const orden = c.map((q, j) => ({ j, q })).sort((a, b) => Math.floor(-a.q[1] / 400) - Math.floor(-b.q[1] / 400) || a.q[0] - b.q[0]);
+    const nuevo = {}; orden.forEach((o, i) => nuevo[o.j] = i + 1);
+    return asig.map(a => nuevo[a]);
+  }
+  // contorno: [[lat,lon],...] (sin repetir el primero); osm: respuesta JSON de Overpass
+  function generar(contorno, osm, opc = {}) {
+    const k = opc.lotes || 8, zona = opc.zona || "ZN01", minM2 = opc.minM2 ?? 400, maxAviso = opc.maxAviso ?? 150000;
+    const lat0 = contorno.reduce((a, c) => a + c[0], 0) / contorno.length, lon0 = contorno.reduce((a, c) => a + c[1], 0) / contorno.length;
+    const P = proyector(lat0, lon0), V = new Map();
+    (osm.elements || []).forEach(e => { if (e.type === "node") V.set("n" + e.id, P.a(e.lat, e.lon)); });
+    let calles = [];
+    (osm.elements || []).forEach(e => {
+      if (e.type !== "way" || !e.nodes) return;
+      for (let i = 0; i + 1 < e.nodes.length; i++) {
+        const a = "n" + e.nodes[i], b = "n" + e.nodes[i + 1];
+        if (a !== b && V.has(a) && V.has(b)) calles.push([a, b]);
+      }
+    });
+    const B = contorno.map(c => P.a(c[0], c[1]));
+    B.forEach((p, i) => V.set("b" + i, p));
+    const borde = B.map((_, i) => ["b" + i, "b" + ((i + 1) % B.length)]);
+    const cortesC = calles.map(() => []), cortesB = borde.map(() => []);
+    let nx = 0;
+    calles.forEach((e, i) => {
+      const p1 = V.get(e[0]), p2 = V.get(e[1]);
+      borde.forEach((f, j) => {
+        const x = corte(p1, p2, V.get(f[0]), V.get(f[1]));
+        if (x) { const id = "x" + (nx++); V.set(id, x.p); cortesC[i].push({ t: x.t, id }); cortesB[j].push({ t: x.u, id }); }
+      });
+    });
+    const aristas = new Map();
+    const anadir = (a, b) => { if (a === b) return; const kk = a < b ? a + "|" + b : b + "|" + a; aristas.set(kk, [a, b]); };
+    const trocear = (lista, cortes) => lista.forEach((e, i) => {
+      const ids = [e[0], ...cortes[i].sort((x, y) => x.t - y.t).map(c => c.id), e[1]];
+      for (let j = 0; j + 1 < ids.length; j++) anadir(ids[j], ids[j + 1]);
+    });
+    trocear(calles, cortesC); trocear(borde, cortesB);
+    const ady = new Map();
+    for (const [a, b] of aristas.values()) { (ady.get(a) || ady.set(a, new Set()).get(a)).add(b); (ady.get(b) || ady.set(b, new Set()).get(b)).add(a); }
+    // quitar calles sin salida (vértices de grado 1)
+    const cola = [...ady.keys()].filter(v => ady.get(v).size < 2);
+    while (cola.length) {
+      const v = cola.pop(), s = ady.get(v); if (!s) continue;
+      for (const w of s) { const t = ady.get(w); t.delete(v); if (t.size < 2) cola.push(w); }
+      ady.delete(v);
+    }
+    const ord = new Map();
+    for (const [v, s] of ady) {
+      const p = V.get(v);
+      ord.set(v, [...s].sort((a, b) => Math.atan2(V.get(a)[1] - p[1], V.get(a)[0] - p[0]) - Math.atan2(V.get(b)[1] - p[1], V.get(b)[0] - p[0])));
+    }
+    const visto = new Set(), caras = [];
+    for (const [u0, lista] of ord) for (const v0 of lista) {
+      if (visto.has(u0 + ">" + v0)) continue;
+      const cara = []; let u = u0, v = v0, pasos = 0;
+      while (!visto.has(u + ">" + v) && pasos++ < 100000) {
+        visto.add(u + ">" + v); cara.push(V.get(u));
+        const l = ord.get(v), i = l.indexOf(u), w = l[(i - 1 + l.length) % l.length];
+        u = v; v = w;
+      }
+      if (cara.length >= 3) caras.push(cara);
+    }
+    const manz = [];
+    let grandes = 0;
+    caras.forEach(c => {
+      const a = areaSigno(c);
+      if (a <= 0) return;                 // las caras exteriores salen con área negativa
+      if (a < minM2) return;
+      const cen = centroide(c);
+      if (!dentro(cen, B)) return;
+      if (a > maxAviso) grandes++;
+      manz.push({ pts: c, area: a, cen });
+    });
+    const lotes = manz.length ? kmedias(manz.map(m => m.cen), Math.min(k, manz.length)) : [];
+    manz.forEach((m, i) => m.lote = lotes[i]);
+    manz.sort((a, b) => Math.floor(-a.cen[1] / 150) - Math.floor(-b.cen[1] / 150) || a.cen[0] - b.cen[0]);
+    const filas = manz.map((m, i) => {
+      const anillo = m.pts.map(p => { const [la, lo] = P.de(p[0], p[1]); return [+lo.toFixed(7), +la.toFixed(7)]; });
+      anillo.push(anillo[0]);
+      const [cla, clo] = P.de(m.cen[0], m.cen[1]);
+      return { codigo: `MAL-${zona}-M${String(i + 1).padStart(3, "0")}`, zona, lote: m.lote, superficie_m2: Math.round(m.area),
+               lat: +cla.toFixed(6), lon: +clo.toFixed(6), geom: { type: "Polygon", coordinates: [anillo] } };
+    });
+    return { manzanas: filas, grandes, calles: calles.length };
+  }
+  return { generar, consulta, bbox, VIAS };
+})();
+// ==/GEN==
+
+// ---------- generación automática ----------
+let mapaGen, capaCont, capaGen, contorno = [], dibujando = false, generadas = null;
+const COLORES_LOTE = ["#1f77b4","#d62728","#2ca02c","#9467bd","#ff7f0e","#17becf","#8c564b","#e377c2","#bcbd22","#7f7f7f"];
+const colorLote = l => COLORES_LOTE[(l - 1) % COLORES_LOTE.length];
+function iniciarGen() {
+  if (mapaGen) { mapaGen.invalidateSize(); return; }
+  mapaGen = L.map("mapaGen").setView([3.752, 8.781], 15);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 20, maxNativeZoom: 19, attribution: "© colaboradores de OpenStreetMap" }).addTo(mapaGen);
+  capaGen = L.layerGroup().addTo(mapaGen); capaCont = L.layerGroup().addTo(mapaGen);
+  try { const c = JSON.parse(localStorage.getItem("mz_contorno") || "null"); if (Array.isArray(c) && c.length >= 3) { contorno = c; } } catch (e) {}
+  mapaGen.on("click", ev => { if (!dibujando) return; contorno.push([+ev.latlng.lat.toFixed(6), +ev.latlng.lng.toFixed(6)]); pintarContorno(); });
+  pintarContorno();
+  if (contorno.length >= 3) mapaGen.fitBounds(L.polygon(contorno).getBounds(), { padding: [30, 30] });
+}
+function areaContornoKm2() {
+  if (contorno.length < 3) return 0;
+  const lat0 = contorno[0][0], kx = Math.cos(lat0 * Math.PI / 180) * 111.32, ky = 110.54;
+  let s = 0; for (let i = 0, j = contorno.length - 1; i < contorno.length; j = i++) s += contorno[j][1] * kx * contorno[i][0] * ky - contorno[i][1] * kx * contorno[j][0] * ky;
+  return Math.abs(s / 2);
+}
+function pintarContorno() {
+  capaCont.clearLayers();
+  if (contorno.length) {
+    (dibujando ? L.polyline(contorno, { color: "#c0392b", weight: 3, dashArray: "6 6" }) : L.polygon(contorno, { color: "#c0392b", weight: 3, fill: false })).addTo(capaCont);
+    contorno.forEach(p => L.circleMarker(p, { radius: 4, color: "#c0392b", fillColor: "#fff", fillOpacity: 1, weight: 2 }).addTo(capaCont));
+  }
+  $("gCerrar").disabled = !dibujando || contorno.length < 3;
+  $("gDeshacer").disabled = !dibujando || !contorno.length;
+  $("gGenerar").disabled = dibujando || contorno.length < 3;
+  $("mapaGen").classList.toggle("dibujando", dibujando);
+  $("gInfoCont").textContent = contorno.length >= 3 && !dibujando
+    ? `Contorno de ${contorno.length} puntos · ${areaContornoKm2().toFixed(2)} km²` : dibujando ? `${contorno.length} puntos marcados` : "";
+}
+$("gDibujar").onclick = () => { iniciarGen(); contorno = []; dibujando = true; generadas = null; capaGen.clearLayers(); $("gGuardar").disabled = true; $("gResumen").innerHTML = ""; $("gMsg").textContent = ""; pintarContorno(); };
+$("gCerrar").onclick = () => { dibujando = false; localStorage.setItem("mz_contorno", JSON.stringify(contorno)); pintarContorno(); };
+$("gDeshacer").onclick = () => { contorno.pop(); pintarContorno(); };
+$("gBorrar").onclick = () => { contorno = []; dibujando = false; generadas = null; capaGen.clearLayers(); localStorage.removeItem("mz_contorno"); $("gGuardar").disabled = true; $("gResumen").innerHTML = ""; $("gMsg").textContent = ""; pintarContorno(); };
+
+async function descargarCalles() {
+  const q = MZ_GEN.consulta(contorno);
+  const servidores = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+  let ultimo = null;
+  for (const url of servidores) {
+    try {
+      const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+      if (r.ok) return await r.json();
+      ultimo = new Error("el servidor respondió " + r.status);
+    } catch (e) { ultimo = e; }
+  }
+  throw new Error("no se pudieron descargar las calles de OpenStreetMap (" + (ultimo && ultimo.message) + "). Inténtelo de nuevo en unos minutos.");
+}
+$("gGenerar").onclick = async () => {
+  if (areaContornoKm2() > 40 && !confirm(`El contorno mide ${areaContornoKm2().toFixed(1)} km². Generar una zona tan grande puede tardar. ¿Continuar?`)) return;
+  const zona = $("gZona").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "ZN01";
+  const lotes = Math.max(1, Math.min(50, parseInt($("gLotes").value, 10) || 8));
+  $("gZona").value = zona;
+  $("gGenerar").disabled = true; $("gGuardar").disabled = true; $("gResumen").innerHTML = ""; capaGen.clearLayers();
+  $("gMsg").textContent = "Descargando las calles de OpenStreetMap…";
+  try {
+    const osm = await descargarCalles();
+    $("gMsg").textContent = "Formando las manzanas…";
+    await new Promise(r => setTimeout(r, 30));
+    const res = MZ_GEN.generar(contorno, osm, { lotes, zona });
+    generadas = res.manzanas;
+    if (!generadas.length) { $("gMsg").innerHTML = '<span class="err">No se ha formado ninguna manzana. Compruebe que el contorno abarca calles.</span>'; return; }
+    generadas.forEach(m => L.geoJSON(m.geom, { style: { color: colorLote(m.lote), weight: 1.5, fillOpacity: .35 } })
+      .bindTooltip(`<b>${m.codigo}</b> · lote ${m.lote}<br>${m.superficie_m2.toLocaleString("es")} m²`).addTo(capaGen));
+    mapaGen.fitBounds(L.polygon(contorno).getBounds(), { padding: [30, 30] });
+    const porLote = {}; generadas.forEach(m => porLote[m.lote] = (porLote[m.lote] || 0) + 1);
+    $("gMsg").innerHTML = `<span class="ok">✓ <b>${generadas.length}</b> manzanas en ${Object.keys(porLote).length} lotes (zona ${esc(zona)}).</span>` +
+      (res.grandes ? `<br><span class="err">${res.grandes} manzanas superan 150.000 m²: suele indicar calles que faltan en OpenStreetMap. Revíselas en el mapa.</span>` : "");
+    $("gResumen").innerHTML = '<table><thead><tr><th>Lote</th><th class="num">Manzanas</th></tr></thead><tbody>' +
+      Object.keys(porLote).sort((a, b) => a - b).map(l => `<tr><td><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${colorLote(+l)};margin-right:6px"></i>Lote ${l}</td><td class="num">${porLote[l]}</td></tr>`).join("") + "</tbody></table>";
+    $("gGuardar").disabled = false;
+  } catch (e) { $("gMsg").innerHTML = '<span class="err">Error: ' + esc(e.message) + "</span>"; }
+  finally { $("gGenerar").disabled = false; }
+};
+$("gGuardar").onclick = async () => {
+  if (!generadas || !generadas.length) return;
+  const zona = generadas[0].zona;
+  const existentes = manzanas.filter(m => m.zona === zona).length;
+  if (existentes) {
+    if (!confirm(`Ya hay ${existentes} manzanas guardadas en la zona ${zona}. Se sustituirán por las ${generadas.length} nuevas. ¿Continuar?`)) return;
+    $("gMsgG").textContent = "Borrando las manzanas anteriores…";
+    const { error } = await sb.from("mz_manzanas").delete().eq("zona", zona);
+    if (error) {
+      $("gMsgG").innerHTML = '<span class="err">No se pueden sustituir: ' + esc(error.message) +
+        (/foreign key|violates/i.test(error.message) ? ". Ya hay establecimientos registrados en esta zona; use otro código de zona (por ejemplo ZN02)." : "") + "</span>";
+      return;
+    }
+  }
+  $("gGuardar").disabled = true;
+  for (let i = 0; i < generadas.length; i += 300) {
+    $("gMsgG").textContent = `Guardando ${Math.min(i + 300, generadas.length)} de ${generadas.length}…`;
+    const { error } = await sb.from("mz_manzanas").upsert(generadas.slice(i, i + 300), { onConflict: "codigo" });
+    if (error) { $("gMsgG").innerHTML = '<span class="err">Error: ' + esc(error.message) + "</span>"; $("gGuardar").disabled = false; return; }
+  }
+  $("gMsgG").innerHTML = `<span class="ok">✓ ${generadas.length} manzanas guardadas. Ahora asigne cada lote a un verificador en «Lotes y verificadores».</span>`;
   encuadrado = false;
   await cargar();
 };
